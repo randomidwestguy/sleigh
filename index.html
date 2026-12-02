@@ -1305,9 +1305,9 @@ function reviewReceipt(found){
           <select class="rc-bk" aria-label="Where it goes"><option value="tree" ${r.bucket==='tree'?'selected':''}>🎄 Tree</option><option value="stocking" ${r.bucket==='stocking'?'selected':''}>🧦 Stocking</option></select>
         </div>
       </div></div>`;
-  const n=rows.length,multi=found.items.some(r=>(r.qty||1)>1);
+  const n=rows.length;
   sheet(`<h2>${n?`Found ${n} item${n===1?'':'s'}`:'No items found'}</h2>
-    <p class="lede">${n?`Uncheck anything that isn't a gift, fix any names, and pick who each one is for.${multi?' Items you bought more than one of are listed once per copy.':''} They'll be marked as ordered.`:"That one was hard to read. Add the gifts below, or try a clearer photo or screenshot."}</p>
+    ${n?'':'<p class="lede">That one was hard to read. Add the gifts below, or try a clearer photo or screenshot.</p>'}
     <div class="field"><label for="rcStore">Store</label><input id="rcStore" value="${esc(found.store)}" placeholder="Target"></div>
     <div id="rcRows" class="rc-rows">${rows.map(rowHTML).join('')}</div>
     <button class="add-row" id="rcAdd" type="button"><span aria-hidden="true">+</span> Add a line</button>
