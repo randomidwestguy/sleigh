@@ -9,6 +9,7 @@ A free holiday gift tracker. Everything runs in the browser and each family's li
 | `index.html` | The whole app |
 | `fonts/` | Be Vietnam Pro and Grand Hotel, self-hosted so no visitor data goes to Google (licenses included) |
 | `js/xlsx.full.min.js` | Spreadsheet export library, self-hosted (license included) |
+| `js/ocr/` | Tesseract.js text reader for receipt scanning, self-hosted so receipt photos are read on the device and never uploaded. Only loads when someone taps Scan a receipt (licenses included) |
 | `favicon.svg` | Browser tab icon |
 | `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` | Home Screen icons |
 | `manifest.webmanifest` | Lets phones add Sleigh to the Home Screen as a full-screen shortcut |

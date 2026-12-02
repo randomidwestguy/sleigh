@@ -325,6 +325,22 @@ header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;
 .tl.total{border-top:2px dashed #CCD5D0;padding-top:14px;margin-top:2px;font-weight:700}
 .tl.total i{visibility:hidden}
 
+/* receipt scanning */
+.alt-adds{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:13px}
+.scan-bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin:6px 0 10px}
+.scan-bar i{display:block;height:100%;width:4%;background:var(--pine);border-radius:99px;transition:width .3s}
+.rc-rows{display:flex;flex-direction:column;gap:10px;margin-bottom:6px}
+.rc-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:#fff;transition:opacity .15s}
+.rc-row.off{opacity:.45}
+.rc-on{width:20px;height:20px;margin-top:10px;accent-color:var(--pine)}
+.rc-main{display:flex;flex-direction:column;gap:8px;min-width:0}
+.rc-meta{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px}
+.rc-meta .rc-kid{grid-column:1 / -1}
+.rc-row input,.rc-row select{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--snow);font-size:16px;min-width:0;width:100%}
+.rc-row input:focus,.rc-row select:focus{outline:0;border-color:var(--pine);background:#fff}
+.rc-name{font-weight:600}
+#rcAdd{border:1px dashed var(--line);border-radius:14px;margin-bottom:12px}
+
 /* footer */
 .foot{border-top:1px solid var(--line);padding-top:24px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 24px;align-items:start;color:var(--muted);font-size:13px}
 .foot-brand{font-family:"Grand Hotel","Brush Script MT",cursive;font-size:30px;line-height:1;color:var(--berry)}
@@ -359,6 +375,8 @@ header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;
 .kidpick{display:flex;flex-wrap:wrap;gap:8px}
 .kidpick button{border:2px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px 4px 4px;display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
 .kidpick button[aria-pressed="true"]{border-color:var(--kc);background:color-mix(in srgb,var(--kc) 10%,#fff)}
+.pick-hint{display:block;margin:-2px 0 8px}
+#eachHint.need{color:var(--berry);font-weight:600}
 .kidpick .each .av{width:auto;padding:0 6px;border-radius:99px;font-size:13px;letter-spacing:-2px}
 .emojis{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
 .emojis button{border:2px solid transparent;background:var(--snow);border-radius:10px;font-size:22px;aspect-ratio:1;max-width:100%;min-width:0;padding:0;display:grid;place-items:center;line-height:1}
@@ -456,7 +474,11 @@ header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;
       <button class="btn primary" type="submit">Add gift</button>
     </form>
     <div class="adder-row">
-      <p>Or <button class="btn ghost small" id="noLink" type="button">add one without a link</button></p>
+      <div class="alt-adds"><span>Or</span>
+        <button class="tool-btn" id="noLink" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add without a link</button>
+        <button class="tool-btn" id="scanBtn" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.5-2h5L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg>Scan a receipt</button>
+      </div>
+      <input type="file" id="receiptIn" accept="image/*" hidden>
     </div>
   </section>
 
@@ -868,8 +890,13 @@ function openItem(opts){
   const editing=opts.id?S.items.find(i=>i.id===opts.id):null;
   const it=editing?{...editing}:{name:'',url:'',store:'',price:'',bucket:'tree',status:'todo',spot:'',kidId:filterKid!=='all'?filterKid:S.kids[0].id,...(opts.prefill||{})};
   const p=opts.parsed;
-  const isOtherPick=()=>{const k=kidById(it.kidId);return k?!isKid(k):false};
-  const pk=k=>`<button type="button" style="--kc:${k.color}" data-pk="${k.id}" aria-pressed="${k.id===it.kidId}"><span class="av sm" style="--kc:${k.color}">${k.emoji}</span>${esc(k.nick)}</button>`;
+  // adding: pick one or more people; editing: move the gift to one person
+  // start with whoever the gift was opened for (a filter or a person's list); otherwise let them choose
+  const pre=opts.prefill&&(opts.prefill.kidIds||opts.prefill.kidId)||(filterKid!=='all'?filterKid:null)||(S.kids.length===1?S.kids[0].id:null);
+  const sel=new Set(editing?[]:[pre].flat().filter(id=>id&&kidById(id)));
+  const picked=()=>editing?[it.kidId]:[...sel];
+  const isOtherPick=()=>picked().every(id=>{const k=kidById(id);return k&&!isKid(k)});
+  const pk=k=>`<button type="button" style="--kc:${k.color}" data-pk="${k.id}" aria-pressed="${editing?k.id===it.kidId:sel.has(k.id)}"><span class="av sm" style="--kc:${k.color}">${k.emoji}</span>${esc(k.nick)}</button>`;
   let note='';
   if(p){note=p.name?`<div class="parsed">Found it on ${esc(p.store)}. Check the name and add the price.</div>`
     :`<div class="parsed warn">${p.short?`${esc(p.store)}'s short links don't include the product name, so type it below.${p.store==='Amazon'?' Tip: in the Amazon app, tap Share and paste the whole message. It usually includes the name.':''}`:'Couldn\'t read a name from that link. Add it below.'}</div>`}
@@ -880,11 +907,11 @@ function openItem(opts){
       <div class="field"><label for="iPrice">Price</label><input id="iPrice" type="number" inputmode="decimal" min="0" step="0.01" value="${it.price??''}" placeholder="0.00" ${p&&p.name?'autofocus':''}></div>
       <div class="field"><label for="iStore">Store</label><input id="iStore" value="${esc(it.store)}" placeholder="Amazon"></div>
     </div>
-    <div class="field"><span class="lbl">For</span><div class="kidpick">
+    <div class="field"><span class="lbl">For</span>${editing?'':'<span class="hint pick-hint">Tap everyone this gift is for.</span>'}<div class="kidpick" id="iFor">
       ${kidsOnly().length&&othersOnly().length?'<span class="pick-label">Kids</span>':''}
       ${kidsOnly().map(pk).join('')}${!editing&&kidsOnly().length>1?`<button type="button" class="each" style="--kc:var(--ink)" data-pk="__each" aria-pressed="false"><span class="av sm" style="--kc:var(--gold)">${kidsOnly().map(k=>k.emoji).slice(0,3).join('')}</span>One for each kid</button>`:''}
       ${othersOnly().length?`${kidsOnly().length?'<span class="pick-label">Family and friends</span>':''}${othersOnly().map(pk).join('')}`:''}</div>
-    <span class="hint" id="eachHint" hidden>Adds a copy to each kid's list (${kidsOnly().length} total). Enter the price for one.</span></div>
+    <span class="hint" id="eachHint" hidden></span></div>
     <div class="field"><span class="lbl">Where it goes</span><div class="seg">
       <button type="button" data-bk="tree" aria-pressed="${it.bucket==='tree'}">🎄 Under the tree</button>
       <button type="button" data-bk="stocking" aria-pressed="${it.bucket==='stocking'}">🧦 Stocking</button></div></div>
@@ -897,7 +924,24 @@ function openItem(opts){
     <div class="field"><label for="iUrl">Link (optional)</label><input id="iUrl" value="${esc(it.url)}" placeholder="https://"></div>
     <div id="iConfirm"></div>
     <div class="sheet-actions">${editing?`<button class="btn ghost" id="iDel">Delete</button>`:''}<div class="right"><button class="btn" id="iCancel">Cancel</button><button class="btn primary" id="iSave">${editing?'Save':'Add to list'}</button></div></div>`,sc=>{
-    segWire(sc,'[data-pk]',b=>{it.kidId=b.dataset.pk;$('#eachHint').hidden=it.kidId!=='__each';$('#fromField').hidden=isOtherPick()});
+    const syncFor=()=>{
+      if(!editing){
+        sc.querySelectorAll('[data-pk]').forEach(b=>{
+          if(b.dataset.pk==='__each'){const ks=kidsOnly();b.setAttribute('aria-pressed',ks.length>1&&ks.every(k=>sel.has(k.id)))}
+          else b.setAttribute('aria-pressed',sel.has(b.dataset.pk))});
+        const n=sel.size,h=$('#eachHint');h.hidden=n<2;h.classList.remove('need');
+        h.textContent=`Adds a separate copy for each of these ${n} people. Enter the price for one.`;
+      }
+      $('#fromField').hidden=isOtherPick();
+    };
+    if(editing)segWire(sc,'[data-pk]',b=>{it.kidId=b.dataset.pk;syncFor()});
+    else sc.querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>{
+      const id=b.dataset.pk;
+      if(id==='__each'){const ks=kidsOnly().map(k=>k.id),all=ks.every(k=>sel.has(k));ks.forEach(k=>all?sel.delete(k):sel.add(k))}
+      else sel.has(id)?sel.delete(id):sel.add(id);
+      syncFor();
+    });
+    syncFor();
     segWire(sc,'[data-fr]',b=>it.from=b.dataset.fr);
     segWire(sc,'[data-bk]',b=>it.bucket=b.dataset.bk);
     segWire(sc,'[data-sv]',b=>it.status=b.dataset.sv);
@@ -906,16 +950,17 @@ function openItem(opts){
       it.name=$('#iName').value.trim()||'Untitled gift';
       const pr=$('#iPrice').value;it.price=pr===''?null:Math.max(0,parseFloat(pr));
       it.store=$('#iStore').value.trim();it.spot=$('#iSpot').value.trim();it.url=$('#iUrl').value.trim();
-      if(isOtherPick())it.from='us';
+      if(!editing&&!sel.size){const h=$('#eachHint');h.hidden=false;h.textContent='Tap at least one person this gift is for.';h.classList.add('need');$('#iFor').scrollIntoView({behavior:'smooth',block:'center'});return}
       if(it.url&&!/^https?:\/\//i.test(it.url))it.url='https://'+it.url;
       it.t=Date.now();
-      if(editing)Object.assign(editing,it);
-      else if(it.kidId==='__each')S.items.push(...kidsOnly().map(k=>({...it,id:uid(),kidId:k.id})));
-      else S.items.push({id:uid(),...it});
+      const fromFor=id=>{const k=kidById(id);return k&&!isKid(k)?'us':(it.from||'us')};
+      if(editing){it.from=fromFor(it.kidId);Object.assign(editing,it)}
+      else{const {kidIds,...base}=it;S.items.push(...[...sel].map(id=>({...base,id:uid(),kidId:id,from:fromFor(id)})))}
       S.example=false;save();close();
       if(!editing)flyby();
-      if(it.kidId==='__each'){filterKid='all';render();toast('Added one for each kid'+(it.bucket==='stocking'?"'s stocking":''));return}
-      render();toast(editing?'Saved':'Added to '+kidById(it.kidId).nick+(it.bucket==='stocking'?"'s stocking":"'s list"));
+      const ids=picked();
+      if(ids.length>1){filterKid='all';render();toast(`Added for ${ids.length} people`+(it.bucket==='stocking'?' (stockings)':''));return}
+      render();toast(editing?'Saved':'Added to '+kidById(ids[0]).nick+(it.bucket==='stocking'?"'s stocking":"'s list"));
     };
     $('#iSave').onclick=doSave;
     sc.querySelectorAll('input').forEach(inp=>inp.onkeydown=e=>{if(e.key==='Enter')doSave()});
@@ -1076,6 +1121,148 @@ $('#adder').onsubmit=e=>{
   openItem({parsed:p,prefill:{url:p.url,store:p.store,name:p.name}});$('#linkIn').value='';
 };
 $('#noLink').onclick=()=>openItem({});
+/* ---------- scan a receipt ----------
+   The photo is read right here on the device by a self-hosted copy of
+   Tesseract. Nothing is uploaded anywhere. */
+const RCPT_STORES=['Target','Walmart','Amazon','Costco',"Sam's Club",'Best Buy',"Kohl's",'Barnes & Noble','Michaels','Hobby Lobby','Old Navy','Gap','Kroger','Hy-Vee','Meijer','CVS','Walgreens','Five Below',"Dick's",'Academy','TJ Maxx','Marshalls','HomeGoods','Home Depot',"Lowe's",'Ulta','Sephora','Macy\'s','Nordstrom','JCPenney','GameStop','Lego','Disney','Toys R Us','Dollar Tree','Dollar General','Aldi','Trader Joe\'s','Whole Foods','Scheels','Bass Pro','Ikea','Petco','PetSmart','Staples','Office Depot','Apple','Etsy'];
+const RCPT_SKIP=/\b(sub\s*-?\s*total|total|tax|change|cash|visa|master\s*card|mastercard|amex|discover|debit|credit|balance|amount|tender|tendered|saving|savings|saved|discount|coupon|card|payment|auth|approv|ref\s*#|tip|reward|points|refund|items?\s+sold|qty|quantity|member|loyalty|redcard|circle|promo|price\s*adj|deposit|fee|bag\s*fee|due|paid|account|acct|trans|transaction|receipt|invoice|order\s*#|store\s*#|cashier|register|terminal|thank|return|policy|www|http|\.com|phone|tel)\b/i;
+let ocrWorker=null,ocrLoading=null;
+function loadOCR(onProgress){
+  if(ocrWorker)return Promise.resolve(ocrWorker);
+  if(ocrLoading)return ocrLoading;
+  ocrLoading=new Promise((res,rej)=>{
+    const go=()=>Tesseract.createWorker('eng',1,{
+      workerPath:'js/ocr/worker.min.js',corePath:'js/ocr/core',langPath:'js/ocr/lang',
+      logger:m=>onProgress&&onProgress(m)
+    }).then(async w=>{await w.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});ocrWorker=w;res(w)},rej);
+    if(window.Tesseract)return go();
+    const sc=document.createElement('script');sc.src='js/ocr/tesseract.min.js';sc.onload=go;sc.onerror=rej;document.head.appendChild(sc);
+  }).catch(e=>{ocrLoading=null;throw e});
+  return ocrLoading;
+}
+function prepImage(file){
+  return new Promise((res,rej)=>{
+    const url=URL.createObjectURL(file),img=new Image();
+    img.onload=()=>{
+      const max=2000,sc=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+      const w=Math.round(img.naturalWidth*sc),h=Math.round(img.naturalHeight*sc);
+      const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');
+      x.drawImage(img,0,0,w,h);
+      // grayscale with a little extra contrast helps faded thermal paper
+      const d=x.getImageData(0,0,w,h),a=d.data;
+      for(let i=0;i<a.length;i+=4){let v=.299*a[i]+.587*a[i+1]+.114*a[i+2];v=Math.max(0,Math.min(255,(v-128)*1.35+128));a[i]=a[i+1]=a[i+2]=v}
+      x.putImageData(d,0,0);URL.revokeObjectURL(url);res(c);
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('image'))};
+    img.src=url;
+  });
+}
+function tidyName(n){
+  n=n.replace(/^[\s\d#*\-.:]{4,}/,'')            // leading item numbers
+     .replace(/\b\d{6,}\b/g,' ')                 // long SKU / UPC numbers
+     .replace(/\b\d+\s*@\s*[\d.,$]+/g,' ')       // "2 @ 4.99"
+     .replace(/[|_~^<>{}\[\]\\]/g,' ')
+     .replace(/\s{2,}/g,' ').replace(/^[\s\-.:*]+|[\s\-.:*$]+$/g,'').trim()
+     .replace(/\s+[A-Z]{1,2}$/,'');                 // tax flags like NF, T
+  if(n&&n===n.toUpperCase())n=n.toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
+  return n.slice(0,80);
+}
+function parseReceipt(text){
+  const lines=text.split(/\r?\n/).map(l=>l.replace(/\s+/g,' ').trim()).filter(Boolean);
+  let store='';
+  for(const l of lines.slice(0,8)){const hit=RCPT_STORES.find(st=>l.toLowerCase().replace(/[^a-z&' ]/g,'').includes(st.toLowerCase().replace(/[^a-z&' ]/g,'')));if(hit){store=hit;break}}
+  const items=[];
+  for(const raw of lines){
+    const m=raw.match(/^(.*?)[\s$]*(-)?\$?\s?(\d{1,4}[.,]\d{2})\s*(-)?\s*[A-Z*]{0,3}\s*$/);
+    if(!m)continue;
+    const neg=m[2]||m[4];if(neg)continue;
+    const before=m[1];if(RCPT_SKIP.test(before))continue;
+    const name=tidyName(before);
+    if((name.match(/[A-Za-z]/g)||[]).length<3)continue;
+    const price=parseFloat(m[3].replace(',','.'));
+    if(!(price>0))continue;
+    items.push({name,price});
+  }
+  return {store,items};
+}
+function openReceiptScan(){
+  if(!S.kids.length){openKid(null,'kid');toast('Add someone first');return}
+  const inp=$('#receiptIn');inp.value='';inp.click();
+}
+async function handleReceipt(file){
+  if(!file)return;
+  sheet(`<h2>Reading your receipt</h2><p class="lede">This happens right on your device. The photo isn't uploaded anywhere.</p>
+    <div class="scan-bar"><i id="scanFill"></i></div><p class="hint" id="scanStatus">Getting ready…</p>
+    <div class="sheet-actions"><div class="right"><button class="btn" id="scanCancel">Cancel</button></div></div>`,()=>{});
+  let cancelled=false;$('#scanCancel').onclick=()=>{cancelled=true;close()};
+  const setP=(f,label)=>{const el=$('#scanFill');if(el)el.style.width=Math.round(f*100)+'%';const st=$('#scanStatus');if(st&&label)st.textContent=label};
+  try{
+    const img=await prepImage(file);if(cancelled)return;
+    setP(.08,'Loading the reader (first time only)…');
+    const w=await loadOCR(m=>{
+      if(m.status==='recognizing text')setP(.35+.65*(m.progress||0),'Reading the items…');
+      else if(/loading|initializ/.test(m.status||''))setP(.08+.27*(m.progress||0),'Loading the reader (first time only)…');
+    });
+    if(cancelled)return;
+    const {data}=await w.recognize(img);
+    if(cancelled)return;
+    reviewReceipt(parseReceipt(data.text||''));
+  }catch(e){
+    console.error('Receipt scan failed',e);
+    if(cancelled)return;
+    sheet(`<h2>Couldn't read that photo</h2><p class="lede">Try again with the receipt flat, well lit, and filling most of the frame. You can always add gifts by hand too.</p>
+      <div class="sheet-actions"><div class="right"><button class="btn" id="rcClose2">Close</button><button class="btn primary" id="rcAgain">Try another photo</button></div></div>`,()=>{
+      $('#rcClose2').onclick=close;$('#rcAgain').onclick=()=>{close();openReceiptScan()};
+    });
+  }
+}
+function reviewReceipt(found){
+  const folks=people();
+  const def=filterKid!=='all'&&kidById(filterKid)?filterKid:folks[0].id;
+  let rows=found.items.map(r=>({...r,on:true,kidId:def,bucket:'tree'}));
+  const opt=sel=>folks.map(k=>`<option value="${k.id}" ${k.id===sel?'selected':''}>For ${esc(k.nick)}</option>`).join('');
+  const rowHTML=(r,i)=>`<div class="rc-row${r.on?'':' off'}" data-i="${i}">
+      <input type="checkbox" class="rc-on" ${r.on?'checked':''} aria-label="Include this item">
+      <div class="rc-main">
+        <input class="rc-name" value="${esc(r.name)}" placeholder="Gift name" aria-label="Gift name">
+        <div class="rc-meta">
+          <select class="rc-kid" aria-label="Who it's for">${opt(r.kidId)}</select>
+          <input class="rc-price num" type="number" inputmode="decimal" min="0" step="0.01" value="${r.price??''}" placeholder="0.00" aria-label="Price">
+          <select class="rc-bk" aria-label="Where it goes"><option value="tree" ${r.bucket==='tree'?'selected':''}>🎄 Tree</option><option value="stocking" ${r.bucket==='stocking'?'selected':''}>🧦 Stocking</option></select>
+        </div>
+      </div></div>`;
+  const n=rows.length;
+  sheet(`<h2>${n?`Found ${n} item${n===1?'':'s'}`:'No items found'}</h2>
+    <p class="lede">${n?"Uncheck anything that isn't a gift, fix any names, and pick who each one is for. They'll be marked as ordered.":"The receipt was hard to read. Add the gifts below, or try a clearer photo."}</p>
+    <div class="field"><label for="rcStore">Store</label><input id="rcStore" value="${esc(found.store)}" placeholder="Target"></div>
+    <div id="rcRows" class="rc-rows">${rows.map(rowHTML).join('')}</div>
+    <button class="add-row" id="rcAdd" type="button"><span aria-hidden="true">+</span> Add a line</button>
+    <div id="rcMsg"></div>
+    <div class="sheet-actions"><button class="btn ghost" id="rcRetake">Use another photo</button><div class="right"><button class="btn" id="rcCancel">Cancel</button><button class="btn primary" id="rcSave">Add gifts</button></div></div>`,sc=>{
+    const box=$('#rcRows');
+    const label=()=>{const c=rows.filter(r=>r.on).length;$('#rcSave').textContent=c?`Add ${c} gift${c===1?'':'s'}`:'Add gifts'};
+    const read=()=>box.querySelectorAll('.rc-row').forEach(el=>{const r=rows[+el.dataset.i];
+      r.on=el.querySelector('.rc-on').checked;r.name=el.querySelector('.rc-name').value.trim();
+      const pv=el.querySelector('.rc-price').value;r.price=pv===''?null:Math.max(0,parseFloat(pv));
+      r.kidId=el.querySelector('.rc-kid').value;r.bucket=el.querySelector('.rc-bk').value});
+    box.addEventListener('change',e=>{const el=e.target.closest('.rc-row');if(e.target.classList.contains('rc-on'))el.classList.toggle('off',!e.target.checked);read();label()});
+    $('#rcAdd').onclick=()=>{read();rows.push({name:'',price:null,on:true,kidId:def,bucket:'tree'});box.insertAdjacentHTML('beforeend',rowHTML(rows[rows.length-1],rows.length-1));box.lastElementChild.querySelector('.rc-name').focus();label()};
+    $('#rcCancel').onclick=close;
+    $('#rcRetake').onclick=()=>{close();openReceiptScan()};
+    $('#rcSave').onclick=()=>{
+      read();const store=$('#rcStore').value.trim().slice(0,40),now=Date.now();
+      const add=rows.filter(r=>r.on&&r.name&&kidById(r.kidId));
+      if(!add.length){$('#rcMsg').innerHTML='<p class="msg err">Check at least one item with a name to add it.</p>';return}
+      S.items.push(...add.map(r=>({id:uid(),kidId:r.kidId,name:r.name.slice(0,200),url:'',store,price:r.price,bucket:r.bucket,status:'ordered',spot:'',from:'us',t:now})));
+      S.example=false;save();close();filterKid='all';render();flyby();
+      toast(`Added ${add.length} gift${add.length===1?'':'s'} from your receipt`);
+    };
+    label();
+  });
+}
+$('#scanBtn').onclick=openReceiptScan;
+$('#receiptIn').onchange=e=>handleReceipt(e.target.files&&e.target.files[0]);
+
 // shorter hint on narrow screens so it never gets cut off
 (function(){const mq=matchMedia('(max-width:520px)');const set=()=>{$('#linkIn').placeholder=mq.matches?'Paste a gift link':'Paste a link from Amazon, Target, Walmart, anywhere'};set();
   mq.addEventListener?mq.addEventListener('change',set):mq.addListener(set)})();
